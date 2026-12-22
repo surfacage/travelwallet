@@ -100,6 +100,8 @@ code{background:#0f1d3a;color:var(--mint);padding:1px 4px;word-break:break-all;f
 #crt{position:fixed;inset:0;z-index:60;pointer-events:none;background:repeating-linear-gradient(rgba(0,0,0,.10) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
 @media(prefers-reduced-motion:reduce){#bg *{animation:none!important}}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chip{min-height:32px;padding:3px 10px;font-size:13px;background:linear-gradient(#fff,#e6dcff)}
+.trip{margin-top:8px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:bold}
+.trips{display:grid;gap:6px;margin-top:6px;max-height:34vh;overflow:auto}.trips button{text-align:left;overflow-wrap:anywhere}.trips .on{background:linear-gradient(#fff,#ffd3ee)}
 </style>
 </head>
 <body>
@@ -114,7 +116,7 @@ code{background:#0f1d3a;color:var(--mint);padding:1px 4px;word-break:break-all;f
  <div class="vt">夢の旅行 ＡＥＳＴＨＥＴＩＣ</div></div><div id="crt"></div>
 <div class="wrap">
  <div class="win"><div class="title"><span class="t">💾 TRAVELWALLET.EXE</span><button class="tb" aria-hidden="true">_</button><button class="tb" aria-hidden="true">□</button><button class="tb" id="cvt" aria-label="Currency converter">💱</button><button class="tb" id="gear" aria-label="Settings">⚙</button></div>
-  <div class="body"><div class="hdr"><div class="logo"><h1>TRAVEL WALLET '95</h1><div class="jp">トラベル ウォレット ・ 旅行財布</div></div><span class="pill off" id="sync">LOCAL ONLY</span></div>
+  <div class="body"><div class="hdr"><div class="logo"><h1>TRAVEL WALLET '95</h1><div class="jp">トラベル ウォレット ・ 旅行財布</div><button class="trip" id="tripBtn"></button></div><span class="pill off" id="sync">LOCAL ONLY</span></div>
   <div class="marquee"><span>★ WELCOME TO THE INFORMATION SUPERHIGHWAY ★ TWO WALLETS ★ TWO CURRENCIES ★ SYNCS TO EXCEL ON ONEDRIVE ★ A E S T H E T I C B U D G E T I N G ★</span></div></div></div>
  <div class="panels" id="panels"></div>
 </div>
@@ -141,6 +143,7 @@ code{background:#0f1d3a;color:var(--mint);padding:1px 4px;word-break:break-all;f
  <div class="help" id="cvInfo"></div>
  <div class="btns"><button type="button" id="cvSwap">⇄ SWAP</button><button type="button" id="cvSave">SAVE MY RATE</button><button type="button" id="cvReset">USE LIVE RATE</button></div>
  <div class="btns"><button type="button" id="cvRef">↻ REFRESH RATES</button><button type="button" class="pri" id="cvUse">USE IN ENTRY</button></div></div></form></dialog>
+<dialog id="dTrip"><form class="win" id="fTrip"><div class="title"><span class="t">🧳 CHOOSE A TRIP</span><button type="button" class="tb" id="tripX" data-close aria-label="Close">✕</button></div><div class="body" id="tripBody"></div></form></dialog>
 <dialog id="dSet"><form class="win" method="dialog"><div class="title"><span class="t">⚙ CONTROL PANEL</span><button type="button" class="tb" data-close>✕</button></div><div class="body" id="setBody"></div></form></dialog>
 <script>
 // ==XLSX==
@@ -219,8 +222,9 @@ const now=()=>new Date().toISOString();
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 let S=load();
 function load(){try{const s=JSON.parse(localStorage.getItem(LS));if(s&&s.wallets){delete s.set.clientId;return s}}catch(e){}
- return{wallets:[{id:'W1',name:'Wallet 1',currency:'USD',budget:0,updated:''},{id:'W2',name:'Wallet 2',currency:'EUR',budget:0,updated:''}],tx:[],active:'W1',set:{folder:'Travel Wallet',file:'TravelWallet.xlsx'},fresh:true}}
-function save(sync=true){localStorage.setItem(LS,JSON.stringify(S));if(sync)queueSync()}
+ return blank()}
+function blank(){return{wallets:[{id:'W1',name:'Wallet 1',currency:'USD',budget:0,updated:''},{id:'W2',name:'Wallet 2',currency:'EUR',budget:0,updated:''}],tx:[],active:'W1',set:{},fresh:true}}
+function save(sync=true){localStorage.setItem(LS,JSON.stringify(S));if(S.trip)localStorage.setItem(tripKey(S.trip),JSON.stringify(S));if(sync)queueSync()}
 const W=id=>S.wallets.find(w=>w.id===id);
 const fmt=(n,c)=>{try{return new Intl.NumberFormat(undefined,{style:'currency',currency:c}).format(n)}catch(e){return n.toFixed(2)+' '+c}};
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',2400)}
@@ -326,20 +330,20 @@ function openSet(){const b=$('#setBody'),conn=!!tok().refresh;
   <div><label>Starting budget</label><input data-f="budget" data-w="${w.id}" inputmode="decimal" value="${w.budget||''}" placeholder="0.00"></div></div></fieldset>`).join('')+
  `<datalist id="curs">${allCurs().map(c=>`<option>${c}</option>`).join('')}</datalist>
  <fieldset><legend>ONEDRIVE SYNC</legend><p class="help">Each save writes <b>Transactions</b> and <b>Wallets</b> sheets to an Excel file in your OneDrive.</p>
-  <label>OneDrive folder</label><input data-s="folder" value="${esc(S.set.folder)}" placeholder="e.g. Documents/Travel Wallet">
-  <label>File name</label><input data-s="file" value="${esc(S.set.file)}">
+  <p class="help">Workbook: <code style="overflow-wrap:anywhere">${S.trip?esc(tripPath(S.trip)):'choose a trip first'}</code></p>
+  <div class="btns"><button type="button" id="bTrip">CHANGE TRIP</button></div>
   <div class="btns"><button type="button" class="pri" id="bConn">${conn?'SYNC NOW':'SIGN IN TO ONEDRIVE'}</button>${conn?'<button type="button" id="bDisc">SIGN OUT</button>':''}</div>${conn&&!OWNER?`<p class="help">Account code, used to lock this app to your account:<br><code style="overflow-wrap:anywhere;user-select:all">${esc(tok().who||'Sign out and sign in again to see it')}</code></p>${tok().who?'<div class="btns"><button type="button" id="bCode">COPY CODE</button></div>':''}`:''}</fieldset>
  <fieldset><legend>FILE</legend><div class="btns" style="margin-top:6px"><button type="button" id="bExp">⬇ EXPORT .XLSX</button><button type="button" id="bImp">⬆ IMPORT .XLSX</button></div><input type="file" id="fImp" accept=".xlsx" hidden></fieldset>
  <div class="btns"><button type="button" class="pri" id="bOk">OK</button></div>`;
  $('#dSet').showModal();
  b.oninput=e=>{const t=e.target,w=W(t.dataset.w);
-  if(t.dataset.s)S.set[t.dataset.s]=t.value.trim();
-  else if(w){const f=t.dataset.f;if(f==='budget')w.budget=parseAmt(t.value)||0;else if(f==='currency'){const c=t.value.trim().toUpperCase();if(/^[A-Z]{3}$/.test(c)&&okCur(c))w.currency=c;else return}else w.name=t.value||w.name;w.updated=now()}};
+  if(w){const f=t.dataset.f;if(f==='budget')w.budget=parseAmt(t.value)||0;else if(f==='currency'){const c=t.value.trim().toUpperCase();if(/^[A-Z]{3}$/.test(c)&&okCur(c))w.currency=c;else return}else w.name=t.value||w.name;w.updated=now()}};
+ $('#bTrip').onclick=()=>{$('#dSet').close();openTrip()};
  $('#bOk').onclick=()=>{S.fresh=false;save();render();$('#dSet').close()};
  $('#bConn').onclick=async()=>{save(false);if(conn){await sync(true);render()}else signIn()};
  if(conn)$('#bDisc').onclick=()=>{localStorage.removeItem('tw.tok');renderSync();openSet()};
  if($('#bCode'))$('#bCode').onclick=async()=>{try{await navigator.clipboard.writeText(tok().who);toast('Code copied ✓')}catch(e){toast('Copy failed. Select the code and copy it.')}};
- $('#bExp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(buildBook());a.download=S.set.file||'TravelWallet.xlsx';a.click()};
+ $('#bExp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(buildBook());a.download=S.trip?tripFile(S.trip):'TravelWallet.xlsx';a.click()};
  $('#bImp').onclick=()=>$('#fImp').click();
  $('#fImp').onchange=async e=>{try{merge(await XL.read(await e.target.files[0].arrayBuffer()));save();render();toast('Imported ✓')}catch(x){toast('Import failed: '+x.message)}}}
 const okCur=c=>{try{new Intl.NumberFormat(undefined,{style:'currency',currency:c});return true}catch(e){return false}};
@@ -392,25 +396,67 @@ async function handleRedirect(){const q=new URLSearchParams(location.search);if(
   await tokenReq({grant_type:'authorization_code',scope:'openid profile '+SCOPE,code:q.get('code'),redirect_uri:redirUri(),code_verifier:p.ver});localStorage.removeItem('tw.pkce');toast('Signed in ✓')}catch(e){localStorage.removeItem('tw.pkce');if(refused)alert("This app is private and only works with its owner's Microsoft account.");else toast('Sign-in failed: '+e.message)}}
 async function access(){let t=tok();if(!t.refresh)throw new Error('signed out');
  if(!t.access||t.exp<Date.now()+6e4){try{await tokenReq({grant_type:'refresh_token',refresh_token:t.refresh});t=tok()}catch(e){localStorage.removeItem('tw.tok');throw new Error('sign-in expired')}}return t.access}
-const gUrl=()=>'https://graph.microsoft.com/v1.0/me/drive/root:/'+[...S.set.folder.split('/'),S.set.file].map(s=>s.trim()).filter(Boolean).map(encodeURIComponent).join('/')+':/content';
+const DIR='Code/Travel',GR='https://graph.microsoft.com/v1.0/me/drive/root',enc=p=>p.split('/').map(s=>s.trim()).filter(Boolean).map(encodeURIComponent).join('/');
+const fileUrl=p=>GR+':/'+enc(p)+':/content';
+// ---- trips: one workbook each, Code/Travel/{year}_{place}_wallet.xlsx, and separate data on this device
+const tripFile=t=>`${t.year}_${t.place}_wallet.xlsx`,tripPath=t=>DIR+'/'+tripFile(t),tripKey=t=>LS+':'+tripFile(t).toLowerCase(),tripName=t=>t.place.replace(/_/g,' ')+' '+t.year;
+const slug=s=>s.normalize('NFC').replace(/["*:<>?\/\\|\u0000-\u001f]/g,' ').trim().replace(/\s+/g,'_').replace(/^[._~]+|[._]+$/g,'').slice(0,60);
+const parseTrip=n=>{const m=/^(\d{4})_(.+)_wallet\.xlsx$/i.exec(n);return m&&{year:m[1],place:m[2]}};
+const legacyPath=()=>!S.trip&&(S.set.folder||S.set.file)&&(tok().refresh||S.tx.length||S.wallets.some(w=>!isDefaultW(w)))?(S.set.folder||'')+'/'+(S.set.file||'TravelWallet.xlsx'):'';
+function localTrips(){const out=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith(LS+':'))try{const t=JSON.parse(localStorage.getItem(k)).trip;if(t)out.push(t)}catch(e){}}return out}
+async function cloudTrips(){const h={Authorization:'Bearer '+await access()},out=[];let u=GR+':/'+enc(DIR)+':/children?$top=200';
+ while(u){const r=await fetch(u,{headers:h});if(r.status===404)break;if(!r.ok)throw new Error('list '+r.status);const j=await r.json();for(const f of j.value){const t=f.file&&parseTrip(f.name);if(t)out.push(t)}u=j['@odata.nextLink']}return out}
+async function makeDir(h){let path='';for(const n of DIR.split('/')){const at=GR+(path?':/'+enc(path)+':':'')+'/children';path+=(path?'/':'')+n;const r=await fetch(GR+':/'+enc(path),{headers:h});if(r.ok)continue;if(r.status!==404)throw new Error('folder '+r.status);
+ const c=await fetch(at,{method:'POST',headers:{...h,'Content-Type':'application/json'},body:JSON.stringify({name:n,folder:{},'@microsoft.graph.conflictBehavior':'fail'})});if(!c.ok&&c.status!==409)throw new Error('folder '+c.status)}}
+let tripList=[];
+function drawTrips(note){const seen=new Map();for(const t of[...(S.trip?[S.trip]:[]),...tripList,...localTrips()])if(!seen.has(tripKey(t)))seen.set(tripKey(t),t);tripList=[...seen.values()].sort((a,b)=>b.year-a.year||a.place.localeCompare(b.place));
+ $('#tripList').innerHTML=(tripList.length?`<label>Your trips</label><div class="trips">${tripList.map((t,i)=>`<button type="button" data-trip="${i}" class="${S.trip&&tripKey(t)===tripKey(S.trip)?'on':''}">${esc(tripName(t))}</button>`).join('')}</div>`:'')+(note?`<p class="help">${esc(note)}</p>`:'')}
+function openTrip(){const old=legacyPath(),on=tok().refresh;$('#tripX').style.display=S.trip?'':'none';
+ $('#tripBody').innerHTML=`<p class="help">${old?'Name the trip your current wallet is for. Everything in it will move to that trip\'s workbook. Your old workbook stays where it is.':'Each trip has its own wallets and its own workbook.'}</p><div id="tripList"></div>
+ <label for="tPlace">Place</label><input id="tPlace" placeholder="e.g. Japan" maxlength="60" autocomplete="off" required><label for="tYear">Year</label><input id="tYear" inputmode="numeric" maxlength="4" value="${new Date().getFullYear()}" autocomplete="off" required>
+ <p class="help">Workbook: <code id="tFile" style="overflow-wrap:anywhere"></code></p><div class="btns"><button type="submit" class="pri">OPEN TRIP</button>${on?'':'<button type="button" id="tSign">SIGN IN TO FIND TRIPS</button>'}</div>`;
+ const show=()=>{$('#tFile').textContent=`${DIR}/${$('#tYear').value||'year'}_${slug($('#tPlace').value)||'place'}_wallet.xlsx`};$('#tPlace').oninput=$('#tYear').oninput=show;show();
+ if(!on)$('#tSign').onclick=signIn;drawTrips(on?'Looking in OneDrive…':'');if(!$('#dTrip').open){$('#dTrip').showModal();if(!tripList.length)$('#tPlace').focus()}
+ if(on)cloudTrips().then(l=>{tripList=l;if($('#dTrip').open)drawTrips('')}).catch(()=>{if($('#dTrip').open)drawTrips('Could not check OneDrive for other trips.')})}
+$('#dTrip').addEventListener('cancel',e=>{if(!S.trip)e.preventDefault()});
+$('#tripBody').addEventListener('click',e=>{const b=e.target.closest('[data-trip]');if(b)goTrip(tripList[+b.dataset.trip])});
+$('#fTrip').addEventListener('submit',e=>{e.preventDefault();const place=slug($('#tPlace').value),year=$('#tYear').value.trim();
+ if(!place)return toast('Enter a place');if(!/^(19|20|21)\d\d$/.test(year))return toast('Enter a 4-digit year');const t={year,place};goTrip(tripList.find(x=>tripKey(x)===tripKey(t))||t)});
+$('#tripBtn').onclick=openTrip;
+let moving=false;
+async function goTrip(t){if(moving)return;if(S.trip&&tripKey(t)===tripKey(S.trip)){$('#dTrip').close();return}
+ moving=true;$('#dTrip').querySelectorAll('button').forEach(b=>b.disabled=true);
+ try{if(S.trip){ // finish saving the trip being left, then put its data away on this device
+   clearTimeout(timer);if(tok().refresh){while(busy)await new Promise(r=>setTimeout(r,80));await sync()}
+   localStorage.setItem(tripKey(S.trip),JSON.stringify(S));let n=null;try{n=JSON.parse(localStorage.getItem(tripKey(t)))}catch(e){}
+   const{rates}=S.set,lastMeth=S.lastMeth;S=n&&n.wallets?n:blank();S.trip=t;S.set.rates=rates;S.lastMeth=S.lastMeth||lastMeth}
+  else{const old=legacyPath();if(old)S.legacy=old;S.trip=t;delete S.set.folder;delete S.set.file}
+  clearTimeout(timer);again=false;save(false);localStorage.setItem(tripKey(t),JSON.stringify(S));syncSt=tok().refresh?'busy':'off'}
+ catch(e){toast('Could not open that trip: '+e.message);return}finally{moving=false;$('#dTrip').querySelectorAll('button').forEach(b=>b.disabled=false)}
+ $('#dTrip').close();render();await sync();firstRun()}
+function firstRun(){if(S.trip&&S.fresh&&syncSt!=='err'){S.fresh=false;save(false);if(!S.tx.length&&S.wallets.every(isDefaultW))openSet()}}
 let syncSt='off',syncAt='',busy=false,again=false,timer;
-function renderSync(){const p=$('#sync');if(!tok().refresh){syncSt='off'}
+function renderSync(){const p=$('#sync');$('#tripBtn').textContent='🧳 '+(S.trip?tripName(S.trip).toUpperCase():'CHOOSE A TRIP')+' ▾';if(!tok().refresh){syncSt='off'}
  p.className='pill '+(syncSt==='err'?'err':syncSt==='off'?'off':'');
  p.textContent=({off:'LOCAL ONLY',busy:'SYNCING…',ok:'☁ SYNCED '+syncAt,err:'⚠ SYNC ERROR'})[syncSt]}
 function queueSync(){if(!tok().refresh)return;clearTimeout(timer);timer=setTimeout(()=>sync(),1200)}
-async function sync(loud){if(!tok().refresh)return;if(busy){again=true;return}busy=true;syncSt='busy';renderSync();
- try{const a=await access(),h={Authorization:'Bearer '+a};
-  const r=await fetch(gUrl(),{headers:h});
-  if(r.ok){const ch=merge(await XL.read(await r.arrayBuffer()));if(ch){localStorage.setItem(LS,JSON.stringify(S));render()}}
-  else if(r.status!==404)throw new Error('read '+r.status);
-  const u=await fetch(gUrl(),{method:'PUT',headers:{...h,'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'},body:buildBook()});
-  if(!u.ok)throw new Error('write '+u.status);
+async function sync(loud){if(!tok().refresh||!S.trip)return;if(busy){again=true;return}busy=true;syncSt='busy';renderSync();
+ const cur=S,here=()=>{if(S!==cur)throw 0}; // never mix two trips if the trip changes part-way
+ try{const a=await access(),h={Authorization:'Bearer '+a},url=fileUrl(tripPath(cur.trip));let ch=0;
+  if(cur.legacy){const o=await fetch(fileUrl(cur.legacy),{headers:h});if(o.ok){const b=await XL.read(await o.arrayBuffer());here();ch+=merge(b)}else if(o.status!==404)throw new Error('read old workbook '+o.status)}
+  const r=await fetch(url,{headers:h});
+  if(r.ok){const b=await XL.read(await r.arrayBuffer());here();ch+=merge(b)}
+  else if(r.status===404)await makeDir(h);else throw new Error('read '+r.status);
+  here();if(ch){localStorage.setItem(LS,JSON.stringify(S));render()}
+  const u=await fetch(url,{method:'PUT',headers:{...h,'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'},body:buildBook()});
+  if(!u.ok)throw new Error('write '+u.status);here();
+  if(cur.legacy){delete cur.legacy;save(false)}
   syncSt='ok';syncAt=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});if(loud)toast('Synced to OneDrive ✓')}
- catch(e){syncSt='err';toast('Sync: '+e.message)}
+ catch(e){if(S!==cur)again=true;else{syncSt='err';toast('Sync: '+e.message)}}
  busy=false;renderSync();if(again){again=false;queueSync()}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
 loadRates();
-(async()=>{await handleRedirect();if(OWNER&&tok().refresh&&tok().who!==OWNER){refused=true;localStorage.removeItem('tw.tok')}render();if(S.fresh){S.fresh=false;save(false);openSet()}sync()})();
+(async()=>{await handleRedirect();if(OWNER&&tok().refresh&&tok().who!==OWNER){refused=true;localStorage.removeItem('tw.tok')}render();if(!S.trip)return openTrip();await sync();firstRun()})();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){}
 // ==/APP==
 </script></body></html>
