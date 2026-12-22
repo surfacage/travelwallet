@@ -218,8 +218,8 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const now=()=>new Date().toISOString();
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 let S=load();
-function load(){try{const s=JSON.parse(localStorage.getItem(LS));if(s&&s.wallets)return s}catch(e){}
- return{wallets:[{id:'W1',name:'Wallet 1',currency:'USD',budget:0,updated:''},{id:'W2',name:'Wallet 2',currency:'EUR',budget:0,updated:''}],tx:[],active:'W1',set:{clientId:'',folder:'Travel Wallet',file:'TravelWallet.xlsx'},fresh:true}}
+function load(){try{const s=JSON.parse(localStorage.getItem(LS));if(s&&s.wallets){delete s.set.clientId;return s}}catch(e){}
+ return{wallets:[{id:'W1',name:'Wallet 1',currency:'USD',budget:0,updated:''},{id:'W2',name:'Wallet 2',currency:'EUR',budget:0,updated:''}],tx:[],active:'W1',set:{folder:'Travel Wallet',file:'TravelWallet.xlsx'},fresh:true}}
 function save(sync=true){localStorage.setItem(LS,JSON.stringify(S));if(sync)queueSync()}
 const W=id=>S.wallets.find(w=>w.id===id);
 const fmt=(n,c)=>{try{return new Intl.NumberFormat(undefined,{style:'currency',currency:c}).format(n)}catch(e){return n.toFixed(2)+' '+c}};
@@ -320,16 +320,14 @@ $('#cvUse').onclick=()=>{const t=$('#cvTo').value,w=S.wallets.find(x=>x.currency
  const o=parseAmt($('#cvAmt').value)*parseAmt($('#cvRate').value);$('#dCv').close();openTx(null,w.id);if(isFinite(o))$('#fAmt').value=o.toFixed(2);prev()};
 
 // ---- settings
-function openSet(){const b=$('#setBody'),redir=location.origin+location.pathname,conn=!!tok().refresh;
+function openSet(){const b=$('#setBody'),conn=!!tok().refresh;
  b.innerHTML=S.wallets.map((w,i)=>`<fieldset><legend>WALLET ${i+1}</legend><label>Name</label><input data-f="name" data-w="${w.id}" value="${esc(w.name)}">
   <div class="two"><div><label>Currency</label><input data-f="currency" data-w="${w.id}" list="curs" value="${esc(w.currency)}" maxlength="3" style="text-transform:uppercase"></div>
   <div><label>Starting budget</label><input data-f="budget" data-w="${w.id}" inputmode="decimal" value="${w.budget||''}" placeholder="0.00"></div></div></fieldset>`).join('')+
  `<datalist id="curs">${allCurs().map(c=>`<option>${c}</option>`).join('')}</datalist>
  <fieldset><legend>ONEDRIVE SYNC</legend><p class="help">Each save writes <b>Transactions</b> and <b>Wallets</b> sheets to an Excel file in your OneDrive.</p>
-  <label>Azure app (client) ID</label><input data-s="clientId" value="${esc(S.set.clientId)}" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off">
   <label>OneDrive folder</label><input data-s="folder" value="${esc(S.set.folder)}" placeholder="e.g. Documents/Travel Wallet">
   <label>File name</label><input data-s="file" value="${esc(S.set.file)}">
-  <p class="help">Redirect URI to register (type: Single-page app):<br><code>${esc(redir)}</code></p>
   <div class="btns"><button type="button" class="pri" id="bConn">${conn?'SYNC NOW':'SIGN IN TO ONEDRIVE'}</button>${conn?'<button type="button" id="bDisc">SIGN OUT</button>':''}</div>${conn&&!OWNER?`<p class="help">Account code, used to lock this app to your account:<br><code style="overflow-wrap:anywhere;user-select:all">${esc(tok().who||'Sign out and sign in again to see it')}</code></p>${tok().who?'<div class="btns"><button type="button" id="bCode">COPY CODE</button></div>':''}`:''}</fieldset>
  <fieldset><legend>FILE</legend><div class="btns" style="margin-top:6px"><button type="button" id="bExp">⬇ EXPORT .XLSX</button><button type="button" id="bImp">⬆ IMPORT .XLSX</button></div><input type="file" id="fImp" accept=".xlsx" hidden></fieldset>
  <div class="btns"><button type="button" class="pri" id="bOk">OK</button></div>`;
@@ -366,7 +364,8 @@ function merge(book){let ch=0;
  return ch}
 
 // ---- OneDrive (Microsoft Graph, OAuth2 PKCE; no libraries)
-const AUTH='https://login.microsoftonline.com/common/oauth2/v2.0',SCOPE='Files.ReadWrite offline_access';
+const CLIENT_ID='ac580801-5abc-43bb-a9e3-c1483de35c7b'; // Entra app registration; the account code below only works with this ID
+const AUTH='https://login.microsoftonline.com/consumers/oauth2/v2.0',SCOPE='Files.ReadWrite offline_access';
 // Account code of the only person who may sign in (shown in Settings after signing in). It is a one-way hash, so it reveals no name or email. Empty lets anyone in.
 const OWNER='travelwallet-361b07e4df17f414b9fab92f67dca9d1';
 let refused=false;
@@ -376,12 +375,12 @@ async function accountCode(idt){const c=JSON.parse(new TextDecoder().decode(Uint
 const redirUri=()=>location.origin+location.pathname;
 const tok=()=>{try{return JSON.parse(localStorage.getItem('tw.tok'))||{}}catch(e){return{}}};
 const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-async function signIn(){if(!S.set.clientId){toast('Enter your Azure client ID first');return}
+async function signIn(){
  if(!/^https:\/\//.test(redirUri())&&!/^http:\/\/localhost/.test(redirUri())){alert('Open this app from its hosted https:// address (e.g. your GitHub Pages URL), not a local file or preview. Current address: '+redirUri());return}
  const ver=b64(crypto.getRandomValues(new Uint8Array(32))),ch=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ver))),st=uid();
  localStorage.setItem('tw.pkce',JSON.stringify({ver,st}));
- location.href=`${AUTH}/authorize?`+new URLSearchParams({client_id:S.set.clientId,response_type:'code',redirect_uri:redirUri(),scope:'openid profile '+SCOPE,...(refused&&{prompt:'select_account'}),code_challenge:ch,code_challenge_method:'S256',state:st,response_mode:'query'})}
-async function tokenReq(p){const r=await fetch(AUTH+'/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:S.set.clientId,scope:SCOPE,...p})}),j=await r.json();
+ location.href=`${AUTH}/authorize?`+new URLSearchParams({client_id:CLIENT_ID,response_type:'code',redirect_uri:redirUri(),scope:'openid profile '+SCOPE,...(refused&&{prompt:'select_account'}),code_challenge:ch,code_challenge_method:'S256',state:st,response_mode:'query'})}
+async function tokenReq(p){const r=await fetch(AUTH+'/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:CLIENT_ID,scope:SCOPE,...p})}),j=await r.json();
  if(!r.ok)throw new Error(j.error_description||j.error);
  const who=p.grant_type==='authorization_code'?await accountCode(j.id_token):tok().who;
  if(OWNER&&who!==OWNER){refused=true;localStorage.removeItem('tw.tok');throw new Error('private')} // refuse before touching OneDrive
