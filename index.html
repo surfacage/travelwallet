@@ -368,7 +368,7 @@ function merge(book){let ch=0;
 // ---- OneDrive (Microsoft Graph, OAuth2 PKCE; no libraries)
 const AUTH='https://login.microsoftonline.com/common/oauth2/v2.0',SCOPE='Files.ReadWrite offline_access';
 // Account code of the only person who may sign in (shown in Settings after signing in). It is a one-way hash, so it reveals no name or email. Empty lets anyone in.
-const OWNER='';
+const OWNER='travelwallet-361b07e4df17f414b9fab92f67dca9d1';
 let refused=false;
 async function accountCode(idt){const c=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(idt.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')),x=>x.charCodeAt(0))));
  if(!c.sub||!c.tid)throw new Error('Microsoft did not identify the account');
